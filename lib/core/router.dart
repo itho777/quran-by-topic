@@ -26,6 +26,7 @@ import '../features/qibla/qibla_ar_screen.dart';
 import '../features/qibla/prayer_settings_screen.dart';
 import '../features/murajaah/murajaah_screen.dart';
 import 'auth_provider.dart';
+import 'theme.dart';
 import 'shell_scaffold.dart';
 
 // Re-build the router whenever auth state changes
@@ -33,13 +34,25 @@ final _routerRefreshStream = StreamProvider<void>((ref) {
   return Supabase.instance.client.auth.onAuthStateChange.map((_) {});
 });
 
+/// Root navigator. Ayah and topic detail routes live OUTSIDE the shell so they
+/// render full-screen whether reached from a tab (go) or from Razi's chat
+/// (push) — a second nested shell was rendering as a blank Surahs page.
+final _rootNavigatorKey = GlobalKey<NavigatorState>();
+
 final routerProvider = Provider<GoRouter>((ref) {
   // Rebuild router on auth state changes
   final refreshListenable = _RouterRefreshNotifier(ref);
 
   return GoRouter(
     initialLocation: '/',
+    navigatorKey: _rootNavigatorKey,
     refreshListenable: refreshListenable,
+    // An unmatched route must never render as a blank page under the shell —
+    // deep-linked citation URLs from Razi depend on this staying visible.
+    errorPageBuilder: (context, state) => NoTransitionPage(
+      key: state.pageKey,
+      child: _RouteErrorScreen(location: state.uri.toString()),
+    ),
     redirect: (context, state) {
       // ── Widget deeplink: intercept tafseer://verse/:surahNo/:ayahNo ────────
       // GoRouter may receive the full URI string (not just path) when Android
@@ -107,11 +120,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/surahs',
+            name: 'surahs',
             pageBuilder: (context, state) =>
                 const NoTransitionPage(child: SurahListScreen()),
+            parentNavigatorKey: _rootNavigatorKey,
             routes: [
               GoRoute(
                 path: ':id',
+                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) {
                   final id = int.parse(state.pathParameters['id']!);
                   final autoplay = state.uri.queryParameters['autoplay'] == '1';
@@ -126,6 +142,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'ayahs/:ayahNum',
+                    parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) {
                       final id = int.parse(state.pathParameters['id']!);
                       final ayahNum = int.parse(state.pathParameters['ayahNum']!);
@@ -160,11 +177,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/topics',
+            parentNavigatorKey: _rootNavigatorKey,
             pageBuilder: (context, state) =>
                 const NoTransitionPage(child: TopicScreen()),
             routes: [
               GoRoute(
                 path: ':tagId',
+                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) {
                   final tagId = state.pathParameters['tagId']!;
                   return TopicDetailScreen(tagId: tagId);
@@ -276,6 +295,45 @@ class _RouterRefreshNotifier extends ChangeNotifier {
     ref.listen<AsyncValue<void>>(
       _routerRefreshStream,
       (_, __) => notifyListeners(),
+    );
+  }
+}
+
+/// Shown instead of go_router's blank default when a location matches no
+/// route. Offers the user a way back into the app rather than a dead screen.
+class _RouteErrorScreen extends StatelessWidget {
+  const _RouteErrorScreen({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.surfaceContainer,
+        title: const Text('Page not found'),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'This link does not resolve in the app:\n$location',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.outline, fontSize: 13),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () => context.go('/'),
+                child: const Text('Go to Home'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

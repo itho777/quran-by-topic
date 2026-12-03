@@ -331,9 +331,6 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
   Future<void> _openLink(String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return;
-    // tafseer.id verse links have an exact in-app route. Opening them inside
-    // the app avoids depending on an external browser (and its <queries>
-    // visibility on Android 11+).
     // All tafseer.id links stay in the app: verse refs AND topic pages.
     // hadeeth.id opens externally (web or the hadeeth.id app).
     final verse =
@@ -345,9 +342,24 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
       return;
     }
     final topic =
-        RegExp(r'tafseer\.id/#topic/([A-Za-z0-9_-]+)').firstMatch(url);
+        RegExp(r'tafseer\.id/#topic/([A-Za-z0-9_\-~%]+)').firstMatch(url);
     if (topic != null && context.mounted) {
-      context.push('/topics/${topic.group(1)}');
+      final tagId = Uri.decodeComponent(topic.group(1)!);
+      context.push('/topics/$tagId');
+      return;
+    }
+    // A tafseer.id URL that matches nothing in-app is a bug, not a browser
+    // job — surface it instead of a silent dead tap or an external hand-off.
+    if (uri.host.endsWith('tafseer.id') && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_isEn
+              ? 'Link not supported in the app yet: $url'
+              : 'Tautan belum didukung di aplikasi: $url'),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
       return;
     }
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);

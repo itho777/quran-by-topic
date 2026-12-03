@@ -35,4 +35,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(tapped, <String>[url]);
   });
+
+  testWidgets('bare URLs on their own lines become tappable links',
+      (tester) async {
+    final tapped = <String>[];
+    // Exact shape the worker emits when qwen answers with raw links
+    // (measured live: reply starts with URL lines, then prose).
+    const reply = 'https://tafseer.id/#sura/15/verse/87\n'
+        'https://hadeeth.id/hadith.html?book=darimi&id=3240\n'
+        '\n'
+        'Al-Fatihah is identified with the "seven oft-repeated verses".';
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: RaziRichText(
+          text: reply,
+          style: const TextStyle(fontSize: 14, color: Colors.white),
+          onLink: tapped.add,
+        ),
+      ),
+    ));
+
+    expect(find.text('https://tafseer.id/#sura/15/verse/87'), findsOneWidget);
+    expect(
+      find.text('https://hadeeth.id/hadith.html?book=darimi&id=3240'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('https://tafseer.id/#sura/15/verse/87'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('https://hadeeth.id/hadith.html?book=darimi&id=3240'));
+    await tester.pumpAndSettle();
+    expect(tapped, <String>[
+      'https://tafseer.id/#sura/15/verse/87',
+      'https://hadeeth.id/hadith.html?book=darimi&id=3240',
+    ]);
+  });
 }

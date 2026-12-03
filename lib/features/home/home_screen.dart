@@ -697,7 +697,59 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
 
-              // ── Razi: AI companion ─────────────────────────────────────
+              // Quick Access Grid
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                sliver: SliverToBoxAdapter(
+                  child: Center(
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 14,
+                        mainAxisSpacing: 14,
+                        // Balanced ratio: fits both EN and ID text fully inside card
+                        childAspectRatio: 1.3,
+                        children: [
+                          _QuickCard(
+                            icon: AppTheme.getMushafIcon(color: AppTheme.secondary, size: 20),
+                            title: isEn ? 'Mushaf Page' : 'Halaman Mushaf',
+                            subtitle: isEn
+                                ? 'Experience the traditional manuscript layout.'
+                                : 'Baca Al-Qur\'an dengan tampilan mushaf standar.',
+                            color: AppTheme.secondary,
+                            iconBg: AppTheme.secondaryContainer.withValues(alpha: 0.2),
+                            onTap: () async {
+                              final lr = await BookmarksManager.getLastRead();
+                              if (lr != null) {
+                                context.go('/mushaf?verse_key=${lr['surahId']}:${lr['ayahNumber']}');
+                              } else {
+                                context.go('/mushaf');
+                              }
+                            },
+                          ),
+                          _QuickCard(
+                            icon: Icon(Icons.list_alt, color: AppTheme.primary, size: 20),
+                            title: isEn ? 'Surah List' : 'Daftar Surah',
+                            subtitle: isEn
+                                ? 'Browse the 114 Surahs of the Holy Quran.'
+                                : 'Telusuri seluruh 114 surah dalam Al-Qur\'an.',
+                            color: AppTheme.primary,
+                            iconBg: AppTheme.primaryContainer.withValues(alpha: 0.1),
+                            onTap: () => context.go('/surahs'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+
+              // ── Razi: AI companion (below the mushaf/surah cards so the
+              //    search box above is never confused with Razi's chat) ──────
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                 sliver: SliverToBoxAdapter(
@@ -758,57 +810,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
-
-              // Quick Access Grid
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                sliver: SliverToBoxAdapter(
-                  child: Center(
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 600),
-                      child: GridView.count(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 14,
-                        mainAxisSpacing: 14,
-                        // Balanced ratio: fits both EN and ID text fully inside card
-                        childAspectRatio: 1.3,
-                        children: [
-                          _QuickCard(
-                            icon: AppTheme.getMushafIcon(color: AppTheme.secondary, size: 20),
-                            title: isEn ? 'Mushaf Page' : 'Halaman Mushaf',
-                            subtitle: isEn
-                                ? 'Experience the traditional manuscript layout.'
-                                : 'Baca Al-Qur\'an dengan tampilan mushaf standar.',
-                            color: AppTheme.secondary,
-                            iconBg: AppTheme.secondaryContainer.withValues(alpha: 0.2),
-                            onTap: () async {
-                              final lr = await BookmarksManager.getLastRead();
-                              if (lr != null) {
-                                context.go('/mushaf?verse_key=${lr['surahId']}:${lr['ayahNumber']}');
-                              } else {
-                                context.go('/mushaf');
-                              }
-                            },
-                          ),
-                          _QuickCard(
-                            icon: Icon(Icons.list_alt, color: AppTheme.primary, size: 20),
-                            title: isEn ? 'Surah List' : 'Daftar Surah',
-                            subtitle: isEn
-                                ? 'Browse the 114 Surahs of the Holy Quran.'
-                                : 'Telusuri seluruh 114 surah dalam Al-Qur\'an.',
-                            color: AppTheme.primary,
-                            iconBg: AppTheme.primaryContainer.withValues(alpha: 0.1),
-                            onTap: () => context.go('/surahs'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
               // ── Featured Ayah of the Day ─────────────────────────────────
               SliverToBoxAdapter(

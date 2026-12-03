@@ -18,7 +18,7 @@ import 'package:http/http.dart' as http;
 /// keyword answer to a semantic query stays labelled keyword.
 
 const String kSearchWorkerUrl =
-    'https://tafsir-web-search.wandering-flower-6702.workers.dev/api/search';
+    'https://razi.hadeeth.id/api/search';
 
 /// The Worker answers a cold bge-m3 query in ~3 s. Ten seconds leaves room for
 /// a slow mobile link without turning a dead host into a 20 s freeze before the

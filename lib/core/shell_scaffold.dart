@@ -100,14 +100,16 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
 
-        // 1. If standard sub-pages are pushed on top, pop them first
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
+        // 1. A sub-page (Razi chat, auth, settings …) was pushed on top of the
+        //    shell: back means TRUE back — pop the real stack and return to
+        //    wherever the user came from (e.g. the Razi conversation).
+        if (context.canPop()) {
+          context.pop();
           return;
         }
 
-        // 2. If at Home page (/), ask to exit or exit on second tap
-        if (location == '/') {
+        // 2. If at Home page (/), back is "exit" with confirmation
+        if (location == '/' || location.startsWith('/?')) {
           final now = DateTime.now();
           if (_lastPressed == null || now.difference(_lastPressed!) > const Duration(seconds: 2)) {
             _lastPressed = now;
@@ -122,14 +124,18 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
           } else {
             SystemNavigator.pop();
           }
+          return;
+        }
+
+        // 3. In-tab navigation (search → ayah detail → …): go back through the
+        //    recorded history, one step per back press, until home. Home then
+        //    becomes "exit".
+        final prev = ref.read(navigationHistoryProvider.notifier).pop();
+        if (prev != null && prev != location) {
+          context.go(prev);
         } else {
-          // 3. Otherwise, go back through custom navigation history
-          final prev = ref.read(navigationHistoryProvider.notifier).pop();
-          if (prev != null) {
-            context.go(prev);
-          } else {
-            context.go('/');
-          }
+          // History exhausted — walk up to home so back never dies mid-stack.
+          context.go('/');
         }
       },
       child: Scaffold(

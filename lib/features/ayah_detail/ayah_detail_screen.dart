@@ -1037,6 +1037,18 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
         backgroundColor: AppTheme.surfaceContainer,
         titleSpacing: 0,
         actionsPadding: const EdgeInsets.only(right: 4),
+        // Back means true back: pop the real stack (e.g. from the Razi chat) and
+        // only fall back to the surah page when nothing is stacked above.
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/surahs/${widget.surahId}');
+            }
+          },
+        ),
         title: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () => context.go('/surahs/${widget.surahId}'),

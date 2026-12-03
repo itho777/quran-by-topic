@@ -36,6 +36,31 @@ void main() {
     expect(tapped, <String>[url]);
   });
 
+  testWidgets('renders linked topic and ayah citations as tappable spans',
+      (tester) async {
+    final tapped = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: RaziRichText(
+          text: 'People of the Cave topic: '
+              '[People of the Cave](https://tafseer.id/#topic/cave-people-of-the) '
+              'and [Al-Kahf 18:10](https://tafseer.id/#sura/18/verse/10).',
+          style: const TextStyle(fontSize: 14, color: Colors.white),
+          onLink: tapped.add,
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('People of the Cave', skipOffstage: false).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Al-Kahf 18:10'));
+    await tester.pumpAndSettle();
+    expect(tapped, <String>[
+      'https://tafseer.id/#topic/cave-people-of-the',
+      'https://tafseer.id/#sura/18/verse/10',
+    ]);
+  });
+
   testWidgets('bare URLs on their own lines become tappable links',
       (tester) async {
     final tapped = <String>[];

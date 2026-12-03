@@ -334,11 +334,20 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
     // tafseer.id verse links have an exact in-app route. Opening them inside
     // the app avoids depending on an external browser (and its <queries>
     // visibility on Android 11+).
-    final verse = RegExp(r'tafseer\.id/#sura/(\d+)/verse/(\d+)').firstMatch(url);
+    // All tafseer.id links stay in the app: verse refs AND topic pages.
+    // hadeeth.id opens externally (web or the hadeeth.id app).
+    final verse =
+        RegExp(r'tafseer\.id/#sura/(\d+)/verse/(\d+)').firstMatch(url);
     if (verse != null && context.mounted) {
       // push, not go: go replaces the stack and the back button lands on Home
       // instead of returning to the conversation.
       context.push('/surahs/${verse.group(1)}/ayahs/${verse.group(2)}');
+      return;
+    }
+    final topic =
+        RegExp(r'tafseer\.id/#topic/([A-Za-z0-9_-]+)').firstMatch(url);
+    if (topic != null && context.mounted) {
+      context.push('/topics/${topic.group(1)}');
       return;
     }
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);

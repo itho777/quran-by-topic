@@ -2,7 +2,8 @@
 // maps these URL shapes onto in-app routes; this test locks the routing side
 // of that contract so a future route rename breaks CI, not the user.
 //
-// The URL parsing itself is covered by test/razi_rich_text_test.dart.
+// URL parsing and dispatch target classification are covered in
+// test/razi_link_target_test.dart.
 
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,7 +11,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/razi_service.dart';
 import '../../core/settings_manager.dart';
 import '../../core/theme.dart';
-import 'razi_rich_text.dart';
+import '../../data/prepared_answers.dart';
+import '../../data/razi_starter_questions.dart';
+import 'razi_link_target.dart';
 
 /// Razi in the tafseer.id app — the same widget the website embeds
 /// (`razi-chat.js` → `https://razi.hadeeth.id/api/chat`), rebuilt in this app's
@@ -59,19 +64,31 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
     _ticker = null;
   }
 
-  static const _startersId = [
-    'Apa makna ayat tentang sabar?',
-    'Jelaskan asbabun nuzul Surah Al-Fatihah',
-    'Apa pesan utama Surah Al-Kahfi?',
-    'Bagaimana Al-Qur\'an menjelaskan rezeki?',
-  ];
+  Map<String, PreparedAnswer> _preparedAnswers = const {};
+  List<String> _visibleStarters = const [];
+  final Random _starterRandom = Random();
+  static const int _starterCount = kRaziStarterWindow;
 
-  static const _startersEn = [
-    'What do the verses on patience mean?',
-    'Explain the context of Surah Al-Fatihah',
-    'What is the main message of Surah Al-Kahf?',
-    'How does the Qur\'an describe provision (rizq)?',
-  ];
+  static const _startersId = raziStarterQuestionsId;
+
+  static const _startersEn = raziStarterQuestionsEn;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreparedAnswers();
+  }
+
+  Future<void> _loadPreparedAnswers() async {
+    try {
+      final loaded = await loadPreparedAnswers(
+        rootBundle.loadString('assets/data/razi_seeds.json'),
+      );
+      if (mounted) setState(() => _preparedAnswers = loaded);
+    } catch (e, st) {
+      debugPrint('[RaziSeeds] failed to load prepared answers: $e\n$st');
+    }
+  }
 
   @override
   void dispose() {
@@ -89,6 +106,16 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
     final text = (preset ?? _input.text).trim();
     if (text.isEmpty || _sending) return;
     final lang = _lang;
+    final prepared = preset == null ? null : _preparedAnswers['$lang|$text'];
+    if (prepared != null) {
+      setState(() {
+        _messages.add(_RaziMessage(text: text, fromUser: true));
+        _messages.add(_RaziMessage(text: prepared.reply, fromUser: false));
+      });
+      _input.clear();
+      _scrollToEnd();
+      return;
+    }
     setState(() {
       _messages.add(_RaziMessage(text: text, fromUser: true));
       _sending = true;
@@ -223,7 +250,17 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
   }
 
   Widget _intro(bool isEn) {
-    final starters = isEn ? _startersEn : _startersId;
+    final allStarters = isEn ? _startersEn : _startersId;
+    final starters = _visibleStarters.isNotEmpty
+        ? _visibleStarters
+        : rotatePreparedQuestions(allStarters, count: _starterCount, random: _starterRandom);
+    if (_visibleStarters.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _visibleStarters.isEmpty) {
+          setState(() => _visibleStarters = starters);
+        }
+      });
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
       children: [
@@ -254,7 +291,6 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 24),
         for (final q in starters)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -283,6 +319,22 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
               ),
             ),
           ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton.icon(
+            onPressed: () => setState(() {
+              _visibleStarters = rotatePreparedQuestions(
+                allStarters,
+                count: _starterCount,
+                previous: _visibleStarters,
+                random: _starterRandom,
+              );
+            }),
+            icon: Icon(Icons.refresh_rounded, size: 14, color: AppTheme.primary),
+            label: Text(isEn ? 'More questions' : 'Pertanyaan lain',
+                style: TextStyle(color: AppTheme.primary, fontSize: 12)),
+          ),
+        ),
       ],
     );
   }
@@ -315,64 +367,78 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
                   height: 1.5,
                 ),
               )
-            : RaziRichText(
-                text: m.text,
-                style: TextStyle(
-                  color: AppTheme.onSurface,
-                  fontSize: 13.5,
-                  height: 1.5,
+            : MarkdownBody(
+                data: m.text,
+                selectable: true,
+                onTapLink: (text, href, title) {
+                  if (href != null) _openLink(href);
+                },
+                styleSheet: MarkdownStyleSheet(
+                  p: TextStyle(color: AppTheme.onSurface, fontSize: 13.5, height: 1.5),
+                  a: TextStyle(
+                    color: AppTheme.primary,
+                    fontSize: 13.5,
+                    height: 1.5,
+                    decoration: TextDecoration.underline,
+                  ),
+                  strong: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                onLink: _openLink,
               ),
       ),
     );
   }
 
   Future<void> _openLink(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    // All tafseer.id links stay in the app: verse refs AND topic pages.
-    // hadeeth.id opens externally (web or the hadeeth.id app).
-    final verse =
-        RegExp(r'tafseer\.id/#sura/(\d+)/verse/(\d+)').firstMatch(url);
-    if (verse != null && context.mounted) {
-      // push, not go: go replaces the stack and the back button lands on Home
-      // instead of returning to the conversation.
-      context.push('/surahs/${verse.group(1)}/ayahs/${verse.group(2)}');
+    final target = parseRaziLink(url);
+    if (target == null) {
+      debugPrint('[RaziLink] invalid URL: $url');
       return;
     }
-    final topic =
-        RegExp(r'tafseer\.id/#topic/([A-Za-z0-9_\-~%]+)').firstMatch(url);
-    if (topic != null && context.mounted) {
-      final tagId = Uri.decodeComponent(topic.group(1)!);
-      context.push('/topics/$tagId');
-      return;
-    }
-    // A tafseer.id URL that matches nothing in-app is a bug, not a browser
-    // job — surface it instead of a silent dead tap or an external hand-off.
-    if (uri.host.endsWith('tafseer.id') && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_isEn
-              ? 'Link not supported in the app yet: $url'
-              : 'Tautan belum didukung di aplikasi: $url'),
-          duration: const Duration(seconds: 3),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isEn
-                ? 'Could not open $url'
-                : 'Tidak bisa membuka $url',
-          ),
-        ),
-      );
+
+    switch (target) {
+      case RaziAyahTarget(:final route):
+        debugPrint('[RaziLink] ayah $url -> $route');
+        try {
+          await GoRouter.of(context).push<void>(route);
+        } catch (e, st) {
+          debugPrint('[RaziLink] navigation failed for $route: $e\n$st');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(_isEn ? 'Could not open this ayah.' : 'Ayat ini tidak dapat dibuka.'),
+            ));
+          }
+        }
+      case RaziTopicTarget(:final route):
+        debugPrint('[RaziLink] topic $url -> $route');
+        try {
+          await GoRouter.of(context).push<void>(route);
+        } catch (e, st) {
+          debugPrint('[RaziLink] navigation failed for $route: $e\n$st');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(_isEn ? 'Could not open this topic.' : 'Topik ini tidak dapat dibuka.'),
+            ));
+          }
+        }
+      case RaziExternalTarget(:final uri):
+        debugPrint('[RaziLink] external hadith link: $url');
+        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!ok && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(_isEn ? 'Could not open $url' : 'Tidak bisa membuka $url'),
+          ));
+        }
+      case RaziUnsupportedTarget(:final reason):
+        debugPrint('[RaziLink] unsupported link ($reason): $url');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(_isEn
+                ? 'Link not supported in the app yet: $url'
+                : 'Tautan belum didukung di aplikasi: $url'),
+            duration: const Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
+          ));
+        }
     }
   }
 

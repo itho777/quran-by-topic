@@ -94,9 +94,22 @@ void main() {
 
     final state = tester.state(find.byType(RaziScreen)) as dynamic;
     await state.openLink('https://tafseer.id/#sura/18/verse/10');
-    await tester.pump(const Duration(milliseconds: 100));
-    await state.openLink('https://tafseer.id/#topic/akhlak-akhlak-mulia-sabar');
-    await tester.pump(const Duration(milliseconds: 100));
+    // Fixed pumps, not pumpAndSettle: the injected fixture wraps the real
+    // detail screen, whose loading spinner never settles in a widget test.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Ayah detail fixture'), findsOneWidget);
+    expect(find.byType(RaziScreen), findsOneWidget);
 
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Ayah detail fixture'), findsNothing);
+    expect(find.byType(RaziScreen), findsOneWidget);
+
+    await state.openLink('https://tafseer.id/#topic/akhlak-akhlak-mulia-sabar');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Topic detail fixture'), findsOneWidget);
   });
 }

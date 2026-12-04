@@ -11,6 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/razi_service.dart';
 import '../../core/settings_manager.dart';
 import '../../core/theme.dart';
+import '../../features/ayah_detail/ayah_detail_screen.dart';
+import '../../features/topic/topic_detail_screen.dart';
 import '../../data/prepared_answers.dart';
 import '../../data/razi_starter_questions.dart';
 import 'razi_link_target.dart';
@@ -25,6 +27,40 @@ class RaziScreen extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<RaziScreen> createState() => _RaziScreenState();
+}
+
+/// Resolve in-app citation targets on the Razi ROOT navigator. The typed route
+/// is translated to its production detail widget before displaying above chat.
+class _RaziRoutedPage extends ConsumerWidget {
+  const _RaziRoutedPage({required this.route});
+
+  final String route;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final uri = Uri.parse(route);
+    final segments = uri.pathSegments;
+    if (segments.length == 4 && segments[0] == 'surahs' && segments[2] == 'ayahs') {
+      final surah = int.parse(segments[1]);
+      final ayah = int.parse(segments[3]);
+      final page = AyahDetailScreen(surahId: surah, ayahNumber: ayah);
+      final override = SurahDetailRoute.debugBuilder;
+      if (override != null) return override(route, page);
+      return page;
+    }
+    if (segments.length == 2 && segments[0] == 'topics') {
+      final page = TopicDetailScreen(tagId: segments[1]);
+      final override = SurahDetailRoute.debugBuilder;
+      if (override != null) return override(route, page);
+      return page;
+    }
+    return const Scaffold(body: Center(child: Text('Razi link route is unsupported.')));
+  }
+}
+
+/// Test hook for substituting network-bound detail screens during route tests.
+class SurahDetailRoute {
+  static Widget Function(String route, Widget page)? debugBuilder;
 }
 
 class _RaziMessage {
@@ -371,7 +407,7 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
                 data: m.text,
                 selectable: true,
                 onTapLink: (text, href, title) {
-                  if (href != null) _openLink(href);
+                  if (href != null) openLink(href);
                 },
                 styleSheet: MarkdownStyleSheet(
                   p: TextStyle(color: AppTheme.onSurface, fontSize: 13.5, height: 1.5),
@@ -388,7 +424,8 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
     );
   }
 
-  Future<void> _openLink(String url) async {
+  @visibleForTesting
+  Future<void> openLink(String url) async {
     final target = parseRaziLink(url);
     if (target == null) {
       debugPrint('[RaziLink] invalid URL: $url');
@@ -398,28 +435,20 @@ class _RaziScreenState extends ConsumerState<RaziScreen> {
     switch (target) {
       case RaziAyahTarget(:final route):
         debugPrint('[RaziLink] ayah $url -> $route');
-        try {
-          await GoRouter.of(context).push<void>(route);
-        } catch (e, st) {
-          debugPrint('[RaziLink] navigation failed for $route: $e\n$st');
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(_isEn ? 'Could not open this ayah.' : 'Ayat ini tidak dapat dibuka.'),
-            ));
-          }
-        }
+        if (!mounted) return;
+        // Navigator.push, not GoRouter.push: Razi is on the ROOT navigator and
+        // detail routes live under the shell, so GoRouter.push re-evaluates the
+        // whole location and rendered a second blank shell on device. A plain
+        // push lands the detail page above the chat; back returns to Razi.
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => _RaziRoutedPage(route: route)),
+        );
       case RaziTopicTarget(:final route):
         debugPrint('[RaziLink] topic $url -> $route');
-        try {
-          await GoRouter.of(context).push<void>(route);
-        } catch (e, st) {
-          debugPrint('[RaziLink] navigation failed for $route: $e\n$st');
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(_isEn ? 'Could not open this topic.' : 'Topik ini tidak dapat dibuka.'),
-            ));
-          }
-        }
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => _RaziRoutedPage(route: route)),
+        );
       case RaziExternalTarget(:final uri):
         debugPrint('[RaziLink] external hadith link: $url');
         final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);

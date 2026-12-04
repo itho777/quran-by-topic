@@ -34,9 +34,17 @@ final _routerRefreshStream = StreamProvider<void>((ref) {
   return Supabase.instance.client.auth.onAuthStateChange.map((_) {});
 });
 
-/// Root navigator. Ayah and topic detail routes live OUTSIDE the shell so they
-/// render full-screen whether reached from a tab (go) or from Razi's chat
-/// (push) — a second nested shell was rendering as a blank Surahs page.
+/// Root navigator. Razi's chat is a full-screen route OUTSIDE the tab shell, so
+/// an in-app citation tap must push the detail page with `Navigator.push`
+/// (the pattern the device-proven hadeeth.id app uses) — not `context.push`,
+/// which targets the shell navigator and renders a second, blank shell.
+///
+/// Do NOT "fix" a blank detail page by giving ShellRoute children
+/// `parentNavigatorKey: _rootNavigatorKey`: go_router asserts a child's key must
+/// be null or the shell's own navigator, and release builds strip that assert.
+/// Build 127 shipped exactly that invalid tree — every `go()`/`push()` inside
+/// the shell (Surahs tab, surah card, Razi citation) died silently while
+/// external url_launcher links kept working.
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -123,11 +131,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'surahs',
             pageBuilder: (context, state) =>
                 const NoTransitionPage(child: SurahListScreen()),
-            parentNavigatorKey: _rootNavigatorKey,
             routes: [
               GoRoute(
                 path: ':id',
-                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) {
                   final id = int.parse(state.pathParameters['id']!);
                   final autoplay = state.uri.queryParameters['autoplay'] == '1';
@@ -142,7 +148,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'ayahs/:ayahNum',
-                    parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) {
                       final id = int.parse(state.pathParameters['id']!);
                       final ayahNum = int.parse(state.pathParameters['ayahNum']!);
@@ -177,13 +182,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/topics',
-            parentNavigatorKey: _rootNavigatorKey,
             pageBuilder: (context, state) =>
                 const NoTransitionPage(child: TopicScreen()),
             routes: [
               GoRoute(
                 path: ':tagId',
-                parentNavigatorKey: _rootNavigatorKey,
                 builder: (context, state) {
                   final tagId = state.pathParameters['tagId']!;
                   return TopicDetailScreen(tagId: tagId);

@@ -135,10 +135,13 @@ function describeSearchEngine(d) {
 }
 
 // Honest result count: a capped ladder reports a floor, not a total.
-function formatFoundCount(n, engine, isId) {
+// `withUnit` off lets a caller that already writes the unit ("… ayat dari X")
+// avoid printing it twice.
+function formatFoundCount(n, engine, isId, withUnit = true) {
   const floor = isId ? `minimal ${n}` : `at least ${n}`;
   const capped = engine && engine.total != null && engine.total >= n;
-  return `${capped ? floor : n} ${isId ? 'ayat' : 'verses'}`;
+  const unit = withUnit ? (isId ? ' ayat' : ' verses') : '';
+  return `${capped ? floor : n}${unit}`;
 }
 
 async function runWorkerSearch(queryText, mode, limit = 50) {
@@ -176,12 +179,13 @@ function searchEngineBadgeHtml(engine, isId) {
   if (!engine || !engine.label) return '';
   // Only the fallback prefix when the answered engine differs from the mode
   // the reader chose — a keyword search that finds keyword rows is not a
-  // fallback. Earlier code prefixed on engine.fellBack, which the Worker set
-  // whenever the ladder's first rung failed, even when the final answer was
-  // the requested engine.
+  // fallback. The Worker labels keyword answers `meilisearch` (its first rung),
+  // so those two names are the same engine for this comparison.
   const requested = engine.requestedMode || '';
   const answered = engine.searchMode || '';
-  const isFallback = !!(requested && answered && answered !== requested);
+  const sameEngine = answered === requested
+    || (requested === 'keyword' && answered === 'meilisearch');
+  const isFallback = !!(requested && answered && !sameEngine);
   const label = isFallback
     ? (isId ? `cadangan: ${engine.label}` : `fallback: ${engine.label}`)
     : engine.label;
@@ -3384,12 +3388,15 @@ async function triggerRouting() {
             window.location.hash = `#search/${encodeURIComponent(query)}`;
           });
         }
+        // The empty state is rendered in the header only; the list still holds
+        // the "Mencari..." spinner showProgress put there. Clear it.
+        searchResultsList.innerHTML = '';
         return;
       }
 
       header.innerHTML = `
         <h2 class="search-results-title">${isId ? 'Hasil Pencarian untuk' : 'Search Results for'} &ldquo;${query}&rdquo;</h2>
-        <div class="search-results-count">${isId ? 'Ditemukan' : 'Found'} ${formatFoundCount(mergedResults.length, engineForBadge, isId)} ${isId ? 'ayat dari' : 'verses across'} ${sourcesLabel}${searchEngineBadgeHtml(engineForBadge, isId)}</div>
+        <div class="search-results-count">${isId ? 'Ditemukan' : 'Found'} ${formatFoundCount(mergedResults.length, engineForBadge, isId, false)} ${isId ? 'ayat dari' : 'verses across'} ${sourcesLabel}${searchEngineBadgeHtml(engineForBadge, isId)}</div>
         ${noteHtml}
       `;
     }

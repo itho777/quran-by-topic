@@ -115,15 +115,33 @@ function escapeHtmlText(s) {
 
 // Reduce a Worker payload to what the result header needs.
 function describeSearchEngine(d) {
+  const requested = d.requestedMode || '';
+  const method = d.searchMethod || '';
   return {
     label: d.searchLabel || (d.searchMethod === 'semantic' ? 'Semantic' : 'Keyword'),
     provider: d.searchProvider || '',
-    method: d.searchMethod || '',
-    fellBack: !!d.fellBack,
-    requested: d.requestedMode || '',
+    method,
+    // Only a different method than the one the user asked for is a fallback.
+    // The Worker also reports fellBack when the *rung* differs from the mode
+    // label (keyword mode's first rung is called "meilisearch"), which would
+    // prefix an honest keyword answer with "fallback:".
+    fellBack: !!(method && requested && method !== requested),
+    requestedMode: requested,
+    searchMode: method,
     notice: d.notice || '',
+    total: Number.isFinite(d.total) ? d.total : null,
     attempts: Array.isArray(d.attempts) ? d.attempts : [],
   };
+}
+
+// Honest result count: a capped ladder reports a floor, not a total.
+// `withUnit` off lets a caller that already writes the unit ("… ayat dari X")
+// avoid printing it twice.
+function formatFoundCount(n, engine, isId, withUnit = true) {
+  const floor = isId ? `minimal ${n}` : `at least ${n}`;
+  const capped = engine && engine.total != null && engine.total >= n;
+  const unit = withUnit ? (isId ? ' ayat' : ' verses') : '';
+  return `${capped ? floor : n}${unit}`;
 }
 
 async function runWorkerSearch(queryText, mode, limit = 50) {
@@ -159,7 +177,16 @@ async function runWorkerSearch(queryText, mode, limit = 50) {
 // was tried, with status and milliseconds, so the reader can audit the choice.
 function searchEngineBadgeHtml(engine, isId) {
   if (!engine || !engine.label) return '';
-  const label = engine.fellBack
+  // Only the fallback prefix when the answered engine differs from the mode
+  // the reader chose — a keyword search that finds keyword rows is not a
+  // fallback. The Worker labels keyword answers `meilisearch` (its first rung),
+  // so those two names are the same engine for this comparison.
+  const requested = engine.requestedMode || '';
+  const answered = engine.searchMode || '';
+  const sameEngine = answered === requested
+    || (requested === 'keyword' && answered === 'meilisearch');
+  const isFallback = !!(requested && answered && !sameEngine);
+  const label = isFallback
     ? (isId ? `cadangan: ${engine.label}` : `fallback: ${engine.label}`)
     : engine.label;
   const trail = (engine.attempts || [])
@@ -2894,9 +2921,15 @@ async function triggerRouting() {
 
     // Engine that actually answered this search (set by the Worker response).
     let searchEngine = null;
+    // The Worker's rung-by-rung status, kept for the empty state even after
+    // searchEngine is cleared for having produced no rows.
+    let workerAttempts = null;
     // The Worker is asked once per search; the second entry point must not
     // repeat the whole ladder.
     let workerTried = false;
+    // Which mode the reader actually chose. Semantic is the default only when
+    // the semantic toggle is on; otherwise the pill's own state wins.
+    const requestedMode = state.searchOptions && state.searchOptions.semantic ? 'semantic' : 'keyword';
 
     if (state.searchOptions && state.searchOptions.semantic) {
       showProgress(isId ? 'Menghubungkan ke AI...' : 'Connecting to AI...');
@@ -2908,13 +2941,16 @@ async function triggerRouting() {
         workerTried = true; // set before the await: never repeat the ladder
         const workerData = await runWorkerSearch(query, 'semantic', 50);
         searchEngine = describeSearchEngine(workerData);
+        workerAttempts = searchEngine.attempts;
 
         if (!Array.isArray(workerData.results) || workerData.results.length === 0) {
           // Every rung came back empty. Fall through to the client-side stack
-          // rather than rendering an empty page.
+          // rather than rendering an empty page. Clear the engine so the
+          // client path does not present the silent ladder as its answer.
+          searchEngine = null;
           semanticFallbackReason = workerData.aiError
             ? 'quota'
-            : (workerData.searchMode !== 'hybrid' ? 'no-vector' : 'no-hits');
+            : (workerData.searchMode !== 'semantic' ? 'no-vector' : 'no-hits');
           searchSimilarityScores = {};
           console.warn(
             `Semantic ladder returned no rows (vectorGenerated=${workerData.vectorGenerated}, mode=${workerData.searchMode}); using the client-side stack.`,
@@ -2936,7 +2972,7 @@ async function triggerRouting() {
               : (isId ? 'Hasil Pencarian Kata Kunci untuk' : 'Keyword Search Results for');
             header.innerHTML = `
               <h2 class="search-results-title">${title} &ldquo;${query}&rdquo;</h2>
-              <div class="search-results-count">${isId ? 'Ditemukan' : 'Found'} ${mergedResults.length} ${isId ? 'ayat paling relevan' : 'matching verses'}${searchEngineBadgeHtml(searchEngine, isId)}</div>
+              <div class="search-results-count">${isId ? 'Ditemukan' : 'Found'} ${formatFoundCount(mergedResults.length, searchEngine, isId)} ${isId ? 'paling relevan' : 'most relevant'}${searchEngineBadgeHtml(searchEngine, isId)}</div>
             `;
           }
 
@@ -2974,7 +3010,18 @@ async function triggerRouting() {
         workerTried = true; // set before the await: never repeat the ladder
         const workerData = await runWorkerSearch(query, 'keyword', 50);
         searchEngine = describeSearchEngine(workerData);
+        workerAttempts = searchEngine.attempts;
+        // Tell the Worker which mode the reader chose, so the badge's
+        // fallback prefix is accurate.
+        workerData.requestedMode = requestedMode;
         const workerRows = Array.isArray(workerData.results) ? workerData.results : [];
+        // A ladder that ends with zero rows did not answer. Rendering its
+        // header labelled "Keyword (Meilisearch)" over an empty result list is
+        // the dishonesty this path exists to avoid; hand over to the client
+        // stack, which says plainly what it is.
+        if (!workerRows.length) {
+          searchEngine = null;
+        }
         // The Worker's Meilisearch rung returns one row per verse with up to
         // three snippets, each carrying its own kind/source. Keep them, so the
         // excerpt chips name the tafsir/asbab/translation that matched instead
@@ -3304,9 +3351,52 @@ async function triggerRouting() {
         ? { label: meiliEngineNote || 'Meilisearch', provider: 'Meilisearch (client query)', fellBack: true, attempts: [] }
         : { label: isId ? 'indeks lokal' : 'local index', provider: 'Client-side search index', fellBack: true, attempts: [] });
 
+      // Zero rows from every rung is an empty result, not a result. Say so and
+      // offer the semantic engine as an explicit, user-chosen action instead of
+      // silently re-running the query with a method nobody asked for.
+      if (mergedResults.length === 0) {
+        const exhausted = (workerAttempts || [])
+          .map(a => `${a.method}: ${a.status}${a.reason ? ` (${a.reason})` : ''}`)
+          .join(' → ');
+        const semanticOffered = !state.searchOptions.semantic;
+        header.innerHTML = `
+          <h2 class="search-results-title">${isId ? 'Tidak ada hasil untuk' : 'No results for'} &ldquo;${query}&rdquo;</h2>
+          <div class="search-results-count">0 ${isId ? 'ayat' : 'verses'}</div>
+          ${exhausted ? `<p class="search-related-note" style="font-size:0.85rem;color:var(--text-muted,#94a3b8);">${escapeHtmlText(exhausted)}</p>` : ''}
+          ${semanticOffered ? `
+          <div class="search-empty-action" style="margin-top:10px;font-size:0.9rem;color:var(--text-muted,#94a3b8);">
+            ${isId
+              ? 'Tidak ada kata yang cocok persis. Cari makna dengan mesin semantik?'
+              : 'No exact word matched. Search by meaning with the semantic engine?'}
+            <button type="button" id="search-try-semantic" class="search-try-semantic"
+              style="margin-left:8px;padding:4px 12px;border-radius:999px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.12);color:var(--accent,#10b981);font-weight:600;cursor:pointer;">
+              ${isId ? 'Cari dengan Semantik' : 'Search with Semantic'}
+            </button>
+          </div>` : ''}
+        `;
+        const trySem = document.getElementById('search-try-semantic');
+        if (trySem) {
+          trySem.addEventListener('click', () => {
+            state.searchOptions.semantic = true;
+            const semCb = document.getElementById('adv-search-semantic');
+            if (semCb) semCb.checked = true;
+            document.getElementById('mode-pill-keyword')?.classList.remove('active');
+            document.getElementById('mode-pill-semantic')?.classList.add('active');
+            saveSettings();
+            // Re-enter the same route: the semantic ladder now runs first and
+            // the badge names it, so the reader sees exactly what answered.
+            window.location.hash = `#search/${encodeURIComponent(query)}`;
+          });
+        }
+        // The empty state is rendered in the header only; the list still holds
+        // the "Mencari..." spinner showProgress put there. Clear it.
+        searchResultsList.innerHTML = '';
+        return;
+      }
+
       header.innerHTML = `
         <h2 class="search-results-title">${isId ? 'Hasil Pencarian untuk' : 'Search Results for'} &ldquo;${query}&rdquo;</h2>
-        <div class="search-results-count">${isId ? 'Ditemukan' : 'Found'} ${mergedResults.length} ${isId ? 'ayat dari' : 'verses across'} ${sourcesLabel}${searchEngineBadgeHtml(engineForBadge, isId)}</div>
+        <div class="search-results-count">${isId ? 'Ditemukan' : 'Found'} ${formatFoundCount(mergedResults.length, engineForBadge, isId, false)} ${isId ? 'ayat dari' : 'verses across'} ${sourcesLabel}${searchEngineBadgeHtml(engineForBadge, isId)}</div>
         ${noteHtml}
       `;
     }
@@ -4802,6 +4892,16 @@ async function initApp() {
     if (progressText) progressText.textContent = text;
   }
 
+  // A visitor who arrives with search intent (or who has been here before)
+  // should not sit through the full branded sequence: they want the route they
+  // asked for. Deep links keep a short beat so the shell does not flash white.
+  const deepLink = /^#(search|sura|topic)\b/.test(window.location.hash || '');
+  const returning = (() => {
+    try { return !!localStorage.getItem('tafsir_visited'); } catch (e) { return false; }
+  })();
+  const splashDelayMs = deepLink ? 120 : (returning ? 300 : 500);
+  try { localStorage.setItem('tafsir_visited', String(Date.now())); } catch (e) {}
+
   try {
     // 0. Init Supabase client
     initSupabase();
@@ -4844,7 +4944,7 @@ async function initApp() {
       if (splash) splash.classList.add('hidden');
       if (appDiv) appDiv.style.display = 'flex';
       triggerRouting();
-    }, 500);
+    }, splashDelayMs);
 
     // 9. Register PWA Service Worker
     registerServiceWorker();
@@ -5524,10 +5624,13 @@ function registerServiceWorker() {
     // Drop shells cached by an older worker version. Without this a visitor
     // keeps getting the index.html that was current when the worker installed,
     // so anything newly added to the page stays invisible until the cache is
-    // bumped by hand.
+    // bumped by hand. The worker's activate() does the same sweep; this is the
+    // belt to its braces, so it must compare against the SAME current name —
+    // it used to hardcode an old one and deleted the live cache on every load.
     if (window.caches) {
+      const currentShell = (window.__TAFSEER_SHELL_CACHE__ || 'tafseer-pwa-v76');
       caches.keys().then(keys => keys.forEach(k => {
-        if (k.indexOf('tafseer-pwa-') === 0 && k !== 'tafseer-pwa-v71') {
+        if (k.indexOf('tafseer-pwa-') === 0 && k !== currentShell) {
           caches.delete(k).then(ok => console.log('[Service Worker] Dropped stale shell', k, ok));
         }
       })).catch(() => {});

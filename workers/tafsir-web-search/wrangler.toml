@@ -1,0 +1,20 @@
+name = "tafsir-web-search"
+main = "hybrid-search-worker.js"
+compatibility_date = "2024-08-01"
+
+# Deployed service settings, read from the Cloudflare API on 2026-12-27.
+# Secrets are NOT here — set them with `wrangler secret put`:
+#   MEILI_KEY, MEILI_URL, ALGOLIA_APP_ID/ALGOLIA_INDEX/ALGOLIA_SEARCH_KEY
+# `SUPABASE_ANON_KEY` is a public anon key and lives in the dashboard as
+# plain_text, not a secret. It is committed nowhere; paste it from the repo
+# secrets or G:/tafseer_split when deploying.
+
+[ai]
+binding = "AI"
+
+[vars]
+SUPABASE_URL = "https://zgeygoclduqotqveperx.supabase.co"
+
+# Deploy with (never hardcode the token here):
+#   source G:/tafseer_split/cf.env && CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID \
+#     CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN npx wrangler deploy

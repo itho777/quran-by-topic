@@ -6,3 +6,4 @@ wrangler.toml
 README.md
 build_index.py
 DATABASE_MIGRATION.md
+workers

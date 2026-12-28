@@ -25,8 +25,12 @@ Future<void> main() async {
   }
 
   // Use path-based URLs on web (no #) so Supabase OAuth token fragment
-  // doesn't collide with go_router's hash routing.
-  if (kIsWeb) usePathUrlStrategy();
+  // doesn't collide with go_router's hash routing. The standalone /app/ audit
+  // build opts out: it is served from a subdirectory on static hosting, where
+  // hash routing keeps client-side routes inside app/index.html.
+  if (kIsWeb && !const bool.fromEnvironment('APP_HASH_ROUTING')) {
+    usePathUrlStrategy();
+  }
 
   runApp(const ProviderScope(child: TafseerApp()));
 }

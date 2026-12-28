@@ -69,6 +69,11 @@ class WebAudioPlayer {
     _audio?.pause();
   }
 
+  /// Pre-set the next ayah. The browser element has one source at a time and
+  /// Chrome's autoplay policy requires the assignment to happen on the gesture
+  /// chain, so this is a no-op — `play` still sets the URL synchronously.
+  void prefetch(String url) {}
+
   void resume() {
     _audio?.play();
   }

@@ -12,6 +12,7 @@ final Map<int, _SvgPageState> _pageStates = {};
 class _SvgPageState {
   html.Element? container;
   void Function(int surah, int ayah)? onVerseTapped;
+  void Function(int surah, int ayah, Offset globalPos)? onVerseTappedGlobal;
   VoidCallback? onTap;
   int? selectedVerseId;
   int? playingVerseId;
@@ -54,6 +55,7 @@ Widget buildQuranPageImage(
   VoidCallback? onTap,
   void Function(double relX, double relY)? onTapWithPosition,
   void Function(int surah, int ayah)? onVerseTapped,
+  void Function(int surah, int ayah, Offset globalPos)? onVerseTappedGlobal,
   int? selectedVerseId,
   int? playingVerseId,
   bool fullWidth = false,
@@ -66,6 +68,7 @@ Widget buildQuranPageImage(
   final state = _pageStates.putIfAbsent(pageNum, () => _SvgPageState());
   state.onTap = onTap;
   state.onVerseTapped = onVerseTapped;
+  state.onVerseTappedGlobal = onVerseTappedGlobal;
   state.selectedVerseId = selectedVerseId;
   state.playingVerseId = playingVerseId;
   state.panelHeight = panelHeight;
@@ -260,6 +263,8 @@ void _loadSvgIntoContainer(
 
       if (surah != null && ayah != null) {
         state.onVerseTapped?.call(surah, ayah);
+        final pos = Offset(event.client.x.toDouble(), event.client.y.toDouble());
+        state.onVerseTappedGlobal?.call(surah, ayah, pos);
       }
     });
   }).catchError((e) {

@@ -1221,6 +1221,35 @@ class _SearchScreenState extends State<SearchScreen> {
                     _langCode == 'id' ? 'Coba kata yang berbeda' : 'Try a different word',
                     style: TextStyle(color: AppTheme.outline, fontSize: 12),
                   ),
+                  // A keyword query that found nothing is an answer, not a dead
+                  // end: offer the semantic engine as an explicit action instead
+                  // of silently re-running the query with another method.
+                  if (_didSearch && _searchMode == 'keyword') ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _langCode == 'id'
+                          ? 'Tidak ada kata yang cocok persis. Cari makna dengan mesin semantik?'
+                          : 'No exact word matched. Search by meaning with the semantic engine?',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppTheme.outline, fontSize: 12),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() => _searchMode = 'semantic');
+                        _search(_controller.text);
+                      },
+                      icon: const Icon(Icons.auto_awesome, size: 16),
+                      label: Text(
+                        _langCode == 'id' ? 'Cari dengan Semantik' : 'Search with Semantic',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.primary,
+                        side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.5)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      ),
+                    ),
+                  ],
                   if (_engineTrace.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Padding(

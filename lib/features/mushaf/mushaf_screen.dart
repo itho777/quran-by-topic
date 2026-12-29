@@ -857,6 +857,50 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
 
         }
 
+        // Some rows repeat the previous verse's passage (the Ibn Kathir EN
+
+        // import is off by one on several verses). A repeated passage is not
+
+        // this verse's commentary: use the CDN copy keyed by verse instead.
+
+        final prev = await Supabase.instance.client
+
+            .from('tafsirs')
+
+            .select('verse_id, text')
+
+            .eq('source_id', _tafsirSource)
+
+            .inFilter('verse_id', verseIds.map((id) => id - 1).toList());
+
+        final prevMap = <int, String>{
+
+          for (final r in prev) r['verse_id'] as int: (r['text'] as String?) ?? '',
+
+        };
+
+        for (final v in _pageVerses) {
+
+          final vId = v['id'] as int?;
+
+          if (vId == null) continue;
+
+          final own = textsMap[vId];
+
+          if (own == null || own.isEmpty || own != prevMap[vId - 1]) continue;
+
+          final vKey = v['verse_key'] as String? ?? '';
+
+          final cdnTxt = await CdnTranslationService.instance.getVerse(_tafsirSource, vKey);
+
+          if (cdnTxt != null && cdnTxt.isNotEmpty && cdnTxt != own) {
+
+            textsMap[vId] = cdnTxt;
+
+          }
+
+        }
+
       } else if (_studyContentTab == 'nuzul') {
 
         final res = await Supabase.instance.client

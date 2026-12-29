@@ -7,6 +7,15 @@
     // e.g. tafseer.id/surahs/2           →  tafseer.id/#sura/2
     (function () {
       var path = window.location.pathname;
+      // The Flutter /app/ audit build lives in a subdirectory and uses hash
+      // routing, so a cold deep link must stay inside /app/.
+      var appAyah = path.match(/^\/app\/surahs\/(\d+)\/ayahs\/(\d+)\/?$/);
+      var appSurah = path.match(/^\/app\/surahs\/(\d+)\/?$/);
+      if (appAyah) {
+        window.location.replace('/app/#/surahs/' + appAyah[1] + '/ayahs/' + appAyah[2]);
+      } else if (appSurah) {
+        window.location.replace('/app/#/surahs/' + appSurah[1]);
+      }
       var ayahMatch = path.match(/^\/surahs\/(\d+)\/ayahs\/(\d+)\/?$/);
       var surahMatch = path.match(/^\/surahs\/(\d+)\/?$/);
       if (ayahMatch) {

@@ -1256,34 +1256,9 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                     ),
                   ],
-                  // Only explain a fallback. A clean zero-hit answer is not an
-                  // error, and the raw worker trace is not reader copy.
-                  if (_engineFellBack && _engineTrace.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surfaceContainerHigh.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: AppTheme.outlineVariant.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: SelectableText(
-                          _engineTrace,
-                          textAlign: TextAlign.left,
-                          style: TextStyle(
-                            color: AppTheme.outline,
-                            fontSize: 10.5,
-                            height: 1.45,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  // The raw engine trace is for a fallback above a live result
+                  // list, not for the empty state: a zero-hit answer is not an
+                  // error and debug lines are not reader copy.
                 ],
               ),
             ),

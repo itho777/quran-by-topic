@@ -22,7 +22,8 @@
     <application
         android:label="Tafseer.id"
         android:name="${applicationName}"
-        android:icon="@mipmap/launcher_icon">
+        android:icon="@mipmap/launcher_icon"
+        android:allowBackup="false">
         <activity
             android:name="id.tafseer.app.MainActivity"
             android:exported="true"
@@ -56,6 +57,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tafseer" />
+            </intent-filter>
+            <!-- App Links: verified via https://tafseer.id/.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="tafseer.id" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

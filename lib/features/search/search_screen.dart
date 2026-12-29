@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/settings_manager.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme.dart';
@@ -8,15 +10,15 @@ import '../../core/static_index_service.dart';
 import '../../core/local_db.dart';
 import '../../core/cdn_translation_service.dart';
 
-class SearchScreen extends StatefulWidget {
+class SearchScreen extends ConsumerStatefulWidget {
   final String initialQuery;
   const SearchScreen({super.key, this.initialQuery = ''});
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchScreenState extends ConsumerState<SearchScreen> {
   // Advanced search options state
   bool _searchQuran = true;
   bool _searchTranslation = true;
@@ -33,7 +35,9 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _hasMore = true;
   String _error = '';
   String _offlineMessage = '';
-  String _langCode = 'id';
+  // Follows the app language (Home sets it) instead of starting on Indonesian
+  // regardless of what the rest of the app is showing.
+  late String _langCode = ref.read(settingsProvider).appLanguage;
   bool _didSearch = false;
   String _searchMode = 'keyword'; // 'keyword' or 'semantic'
 

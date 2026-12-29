@@ -315,10 +315,28 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
       }
 
       final tafsirRes = await db.from('tafsirs').select().eq('verse_id', verseId);
+      // Some tafsir rows in the table repeat the previous verse's text (the
+      // Ibn Kathir EN import is off by one on several verses). A duplicated
+      // passage is not this verse's commentary, so check the row above and
+      // fall back to the CDN copy, which is keyed by verse.
+      final prevRes = await db
+          .from('tafsirs')
+          .select('source_id, text')
+          .eq('verse_id', verseId - 1);
+      final prevTexts = <String, String>{
+        for (final row in List<Map<String, dynamic>>.from(prevRes))
+          if (row['source_id'] is String) row['source_id'] as String: (row['text'] as String?) ?? '',
+      };
       for (final row in List<Map<String, dynamic>>.from(tafsirRes)) {
         final srcId = row['source_id'] as String?;
         if (srcId != null) {
-          final txt = (row['text'] as String?) ?? '';
+          var txt = (row['text'] as String?) ?? '';
+          if (txt.isNotEmpty && txt == prevTexts[srcId]) {
+            final cdnTxt = await CdnTranslationService.instance.getVerse(srcId, verseKey);
+            if (cdnTxt != null && cdnTxt.isNotEmpty && cdnTxt != txt) {
+              txt = cdnTxt;
+            }
+          }
           _tafsirTexts[srcId] = txt;
           unawaited(localDb.saveTextData('tafsirs', verseKey, srcId, txt));
         }

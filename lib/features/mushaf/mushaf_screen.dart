@@ -719,6 +719,13 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
 
         await _loadPageData(pageNum);
 
+        // The study sheet starts at the top of the page unless it is scrolled
+        // to the verse that was actually requested, so a deep link to 2:45
+        // opened with 2:38 in the sheet and the highlight on 2:45.
+        if (mounted && _selectedVerseId != null) {
+          _scrollToActiveVerse(_selectedVerseId!, alignment: 0.0);
+        }
+
       } else {
 
         await _loadPageData(_currentPage);

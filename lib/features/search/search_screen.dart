@@ -878,7 +878,13 @@ class _SearchScreenState extends State<SearchScreen> {
       children: [
         _buildModeSelector(),
         if (_engineLabel.isNotEmpty && _results.isNotEmpty) _buildEngineBadge(),
-        if (_engineFellBack && _engineTrace.isNotEmpty) _buildTraceStrip(),
+        // The strip is for a fallback above a live result list. When the list
+        // is empty the empty state prints the same account, and showing both
+        // read as a duplicated debug dump.
+        if (_engineFellBack &&
+            _engineTrace.isNotEmpty &&
+            (_results.isNotEmpty || _staticResults.isNotEmpty))
+          _buildTraceStrip(),
         if (_showAdvancedOptions && _searchMode == 'keyword') _buildAdvancedOptionsPanel(),
         Expanded(
           child: _buildMainContent(),
@@ -1250,7 +1256,9 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                     ),
                   ],
-                  if (_engineTrace.isNotEmpty) ...[
+                  // Only explain a fallback. A clean zero-hit answer is not an
+                  // error, and the raw worker trace is not reader copy.
+                  if (_engineFellBack && _engineTrace.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 28),

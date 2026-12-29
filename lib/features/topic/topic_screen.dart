@@ -1,21 +1,39 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/settings_manager.dart';
 import '../../core/theme.dart';
 
-class TopicScreen extends StatefulWidget {
+class TopicScreen extends ConsumerStatefulWidget {
   const TopicScreen({super.key});
 
   @override
-  State<TopicScreen> createState() => _TopicScreenState();
+  ConsumerState<TopicScreen> createState() => _TopicScreenState();
 }
 
-class _TopicScreenState extends State<TopicScreen> {
+class _TopicScreenState extends ConsumerState<TopicScreen> {
   List<Map<String, dynamic>> _tags = [];
   Map<String, int> _verseCounts = {}; // tag_id -> verse count
   bool _loading = true;
-  String _lang = 'id';
   String _searchQuery = '';
+
+  /// Topics follows the app language rather than keeping a private copy, so
+  /// the toggle here and the toggle elsewhere never disagree.
+  String get _lang => ref.read(settingsProvider).appLanguage;
+  bool _langListenerAttached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_langListenerAttached) return;
+    _langListenerAttached = true;
+    // A language switch made anywhere else (home, mushaf, surah list) must
+    // reload this screen's tags, not leave the old language on screen.
+    ref.listenManual(settingsProvider.select((s) => s.appLanguage), (prev, next) {
+      if (prev != next && mounted) _load();
+    });
+  }
 
   @override
   void initState() {
@@ -90,10 +108,9 @@ class _TopicScreenState extends State<TopicScreen> {
                   final active = _lang == lang;
                   return GestureDetector(
                     onTap: () {
-                      setState(() {
-                        _lang = lang;
-                        _searchQuery = '';
-                      });
+                      if (_lang == lang) return;
+                      setState(() => _searchQuery = '');
+                      ref.read(settingsProvider.notifier).setAppLanguage(lang);
                       _load();
                     },
                     child: AnimatedContainer(

@@ -4103,15 +4103,18 @@ function closeMushafDetailPane(e) {
 }
 window.closeMushafDetailPane = closeMushafDetailPane;
 
+const MUSHAF_SVG_BASE = 'https://data.tafseer.id/mushaf/hafs/kfgqpc-1441/svg';
+
 async function loadMushafPage(pageNum) {
   const container = document.getElementById('mushaf-page-container');
   if (!container) return;
-  container.innerHTML = `<div class="mushaf-loading">Loading page ${pageNum}…</div>`;
+  const isId = state.uiLang === 'id';
+  container.innerHTML = `<div class="mushaf-loading">${isId ? `Memuat halaman ${pageNum}…` : `Loading page ${pageNum}…`}</div>`;
   const padded = String(pageNum).padStart(3, '0');
-  const svgUrl = `https://cdn.jsdelivr.net/gh/quranpedia/quran-svg@main/mushafs/hafs/kfqc/svg/${padded}.svg`;
+  const svgUrl = `${MUSHAF_SVG_BASE}/${padded}.svg`;
   try {
     const res = await fetch(svgUrl);
-    if (!res.ok) throw new Error('SVG fetch failed');
+    if (!res.ok) throw new Error(`SVG fetch failed: HTTP ${res.status}`);
     const svgText = await res.text();
     const wrapper = document.createElement('div');
     wrapper.className = 'mushaf-svg-wrapper';
@@ -4170,7 +4173,16 @@ async function loadMushafPage(pageNum) {
       }
     });
   } catch (err) {
-    container.innerHTML = `<img src="https://quran.ksu.edu.sa/png_big/${pageNum}.png" style="max-width:100%;max-height:calc(100vh - 160px);display:block;margin:auto;" alt="Quran Page ${pageNum}" />`;
+    // Honest failure: no silent raster fallback. The interactive SVG is the
+    // only mushaf page (highlighting and audio sync need its per-verse paths).
+    console.warn('[Mushaf] SVG load failed', svgUrl, err);
+    container.innerHTML = `<div class="mushaf-loading" role="alert" style="text-align:center;padding:1.5rem;line-height:1.6">
+      <div>${isId ? `Halaman ${pageNum} gagal dimuat.` : `Page ${pageNum} failed to load.`}</div>
+      <div style="font-size:12px;opacity:.7;margin-top:.25rem">${isId ? 'Periksa koneksi lalu coba lagi.' : 'Check your connection and try again.'}</div>
+      <button type="button" id="mushaf-retry-btn" style="margin-top:.75rem;padding:.4rem 1rem;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer">${isId ? 'Coba lagi' : 'Retry'}</button>
+    </div>`;
+    const retryBtn = document.getElementById('mushaf-retry-btn');
+    if (retryBtn) retryBtn.addEventListener('click', () => loadMushafPage(pageNum));
   }
 }
 
@@ -5052,6 +5064,26 @@ function submitGotoModal() {
     void gotoAyahInput.offsetWidth;
     gotoAyahInput.classList.add('input-error');
     gotoAyahInput.focus();
+    return;
+  }
+
+  if (window.location.hash === '#mushaf') {
+    // Mushaf view: move the mushaf to the verse's page and highlight it.
+    (async () => {
+      state.currentSuraId = suraId;
+      state.currentAyahNum = ayahNum;
+      const targetPage = await getVersePageNumber(suraId, ayahNum);
+      if (targetPage && targetPage !== mushafCurrentPage) {
+        mushafCurrentPage = targetPage;
+        const slider = document.getElementById('mushaf-page-slider');
+        if (slider) slider.value = targetPage;
+        updateMushafPageLabel();
+        await loadMushafPage(targetPage);
+      }
+      await showMushafVerseDetail(suraId, ayahNum);
+      syncMushafHighlight();
+    })();
+    closeGotoModal();
     return;
   }
 

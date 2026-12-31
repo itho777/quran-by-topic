@@ -149,7 +149,7 @@ void _loadSvgIntoContainer(
 
   final paddedPage = pageNum.toString().padLeft(3, '0');
   final url =
-      'https://cdn.jsdelivr.net/gh/quranpedia/quran-svg@main/mushafs/hafs/kfqc/svg/$paddedPage.svg';
+      'https://data.tafseer.id/mushaf/hafs/kfgqpc-1441/svg/$paddedPage.svg';
 
   html.HttpRequest.getString(url).then((svgText) {
     container.children.clear();
@@ -269,13 +269,33 @@ void _loadSvgIntoContainer(
     });
   }).catchError((e) {
     container.children.clear();
-    final fallback = html.ImageElement()
-      ..src =
-          'https://quran.ksu.edu.sa/png_big/$pageNum.png'
-      ..style.maxWidth = '100%'
-      ..style.maxHeight = '100%'
-      ..style.objectFit = 'contain';
-    container.append(fallback);
+    // Honest failure: no silent raster fallback (no per-verse paths, no
+    // highlighting). Show the error and a retry button.
+    final box = html.DivElement()
+      ..style.width = '100%'
+      ..style.height = '100%'
+      ..style.display = 'flex'
+      ..style.flexDirection = 'column'
+      ..style.alignItems = 'center'
+      ..style.justifyContent = 'center'
+      ..style.textAlign = 'center'
+      ..style.color = '#B8860B'
+      ..style.fontFamily = 'sans-serif'
+      ..style.fontSize = '14px';
+    box.append(html.DivElement()..text = 'Halaman $pageNum gagal dimuat.');
+    final sub = html.DivElement()
+      ..text = 'Periksa koneksi lalu coba lagi.'
+      ..style.fontSize = '12px'
+      ..style.opacity = '0.7';
+    box.append(sub);
+    final retry = html.ButtonElement()
+      ..text = 'Coba lagi'
+      ..style.marginTop = '12px'
+      ..style.padding = '6px 16px'
+      ..style.cursor = 'pointer';
+    retry.onClick.listen((_) => _loadSvgIntoContainer(container, pageNum, state, fullWidth));
+    box.append(retry);
+    container.append(box);
   });
 }
 

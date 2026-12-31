@@ -25,7 +25,7 @@ import 'uthmani_text_service.dart';
 // ---------------------------------------------------------------------------
 
 const _mushafBaseUrl =
-    'https://cdn.jsdelivr.net/gh/quranpedia/quran-svg@main/mushafs/hafs/kfqc/svg';
+    'https://data.tafseer.id/mushaf/hafs/kfgqpc-1441/svg';
 
 const _audioBaseUrl =
     'https://download.quranicaudio.com/quran';
@@ -262,12 +262,13 @@ class DownloadService {
         try {
           await _dio.download(url, filePath);
           await _db.saveMushafPage(page, filePath);
+          downloaded++;
         } catch (e) {
           // ignore: avoid_print
           print('[DownloadService] Mushaf page $page failed: $e');
+          // Failed pages are not counted: progress must match files on disk.
         }
 
-        downloaded++;
         await _db.upsertManifest(
           sourceType: sourceType,
           sourceId: sourceId,

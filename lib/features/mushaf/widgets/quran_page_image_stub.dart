@@ -7,7 +7,7 @@ import '../../../core/theme.dart';
 
 // CDN base — same source used by the web version
 const _kCdnBase =
-    'https://cdn.jsdelivr.net/gh/quranpedia/quran-svg@main/mushafs/hafs/kfqc/svg';
+    'https://data.tafseer.id/mushaf/hafs/kfgqpc-1441/svg';
 
 // In-memory SVG text cache (survives widget rebuilds, cleared on hot-restart)
 final Map<int, String> _memCache = {};
@@ -135,14 +135,17 @@ Future<String?> _loadSvg(int pageNum) async {
 
   final padded = pageNum.toString().padLeft(3, '0');
 
-  // 2. Disk
+  // 2. Disk — downloadMushafPages() writes `page_285.svg`; the old
+  // `285.svg` lookup made the viewer miss its own offline library.
   final cacheDir = await _localCacheDir();
   if (cacheDir != null) {
-    final file = File('$cacheDir/$padded.svg');
-    if (await file.exists()) {
-      final text = await file.readAsString();
-      _memCache[pageNum] = text;
-      return text;
+    for (final name in ['page_$padded.svg', '$padded.svg']) {
+      final file = File('$cacheDir/$name');
+      if (await file.exists()) {
+        final text = await file.readAsString();
+        _memCache[pageNum] = text;
+        return text;
+      }
     }
   }
 
@@ -305,8 +308,8 @@ class _QuranPageWebViewState extends State<_QuranPageWebView> {
              text-align:center;padding:24px;box-sizing:border-box">
   <div>
     <div style="font-size:36px;margin-bottom:12px">&#x1F4F4;</div>
-    <p>Page ${widget.pageNum} not available offline.</p>
-    <p style="font-size:12px;margin-top:8px">Connect to the internet to load Mushaf pages.</p>
+    <p>Halaman ${widget.pageNum} belum tersedia offline.</p>
+    <p style="font-size:12px;margin-top:8px">Sambungkan ke internet untuk memuat halaman Mushaf.</p>
   </div>
 </body>
 </html>''');

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,6 +65,7 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
   final Map<String, String> _transliterationTexts = {};
   final Map<String, String> _tafsirTexts = {};
   final Map<String, String> _nuzulTexts = {};
+  final Set<String> _nuzulPending = {};
   List<Map<String, dynamic>> _topics = [];
   List<Map<String, dynamic>> _relatedVerses = [];
 
@@ -277,21 +279,71 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
   Future<void> _loadAllData() async {
     setState(() => _loading = true);
     final localDb = LocalDatabase.instance;
+
+    // Paint from the offline cache first: a Razi citation tap must feel
+    // instant, and a cached verse is the same verse. The network pass below
+    // still runs and replaces the data when it lands.
+    if (kIsWeb == false) {
+      try {
+        final cachedVerse = await localDb.getVerse('${widget.surahId}:${widget.ayahNumber}');
+        if (cachedVerse != null && mounted) {
+          final cachedSurah = await localDb.getSurah(widget.surahId);
+          final String cachedKey = (cachedVerse['verse_key'] as String?) ?? '';
+          final localTrans = await localDb.getAllTextDataForVerse('translations', cachedKey);
+          final localTafsirs = await localDb.getAllTextDataForVerse('tafsirs', cachedKey);
+          final localNuzul = await localDb.getAllTextDataForVerse('asbabun_nuzul', cachedKey);
+          if (mounted) {
+            setState(() {
+              _surah = cachedSurah;
+              _verse = cachedVerse;
+              _translationTexts
+                ..clear()
+                ..addAll(localTrans);
+              _tafsirTexts
+                ..clear()
+                ..addAll(localTafsirs);
+              _nuzulTexts
+                ..clear()
+                ..addAll(localNuzul);
+              _loading = false;
+            });
+          }
+        }
+      } catch (e) {
+        debugPrint('AyahDetailScreen cache hydrate skipped: $e');
+      }
+    }
+
     try {
       final db = Supabase.instance.client;
 
-      final surahRes = await db.from('surahs').select().eq('id', widget.surahId).single();
-      final verseRes = await db.from('verses').select().eq('sura_id', widget.surahId).eq('ayah_number', widget.ayahNumber).single();
+      // Fire every verse-scoped read at once. These were eight sequential
+      // round trips (~1.5s on a phone) before the page could paint; they are
+      // independent queries against the same verse_id.
+      final surahF = db.from('surahs').select().eq('id', widget.surahId).single();
+      final verseF = db
+          .from('verses')
+          .select()
+          .eq('sura_id', widget.surahId)
+          .eq('ayah_number', widget.ayahNumber)
+          .single();
+      final surahRes = await surahF;
+      final verseRes = await verseF;
 
       final int verseId = verseRes['id'] as int;
       _verseId = verseId;
       final String verseKey = (verseRes['verse_key'] as String?) ?? '';
 
-      // Cache surah and verse details
-      await localDb.saveSurahs([surahRes]);
-      await localDb.saveVerses([verseRes], widget.surahId);
+      final transF = db.from('translations').select().eq('verse_id', verseId);
+      final tafsirF = db.from('tafsirs').select().eq('verse_id', verseId);
+      final prevTafsirF = db
+          .from('tafsirs')
+          .select('source_id, text')
+          .eq('verse_id', verseId - 1);
+      final nuzulF = db.from('asbabun_nuzul').select().eq('verse_id', verseId);
+      final tagF = db.from('verse_tags').select('tag_id, lang, tags(name, lang)').eq('verse_id', verseId);
 
-      final transRes = await db.from('translations').select().eq('verse_id', verseId);
+      final transRes = await transF;
       for (final row in List<Map<String, dynamic>>.from(transRes)) {
         final srcId = row['source_id'] as String?;
         if (srcId != null) {
@@ -314,15 +366,12 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
         }
       }
 
-      final tafsirRes = await db.from('tafsirs').select().eq('verse_id', verseId);
+      final tafsirRes = await tafsirF;
       // Some tafsir rows in the table repeat the previous verse's text (the
       // Ibn Kathir EN import is off by one on several verses). A duplicated
       // passage is not this verse's commentary, so check the row above and
       // fall back to the CDN copy, which is keyed by verse.
-      final prevRes = await db
-          .from('tafsirs')
-          .select('source_id, text')
-          .eq('verse_id', verseId - 1);
+      final prevRes = await prevTafsirF;
       final prevTexts = <String, String>{
         for (final row in List<Map<String, dynamic>>.from(prevRes))
           if (row['source_id'] is String) row['source_id'] as String: (row['text'] as String?) ?? '',
@@ -342,7 +391,7 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
         }
       }
 
-      final nuzulRes = await db.from('asbabun_nuzul').select().eq('verse_id', verseId);
+      final nuzulRes = await nuzulF;
       for (final row in List<Map<String, dynamic>>.from(nuzulRes)) {
         final srcId = row['source_id'] as String?;
         if (srcId != null) {
@@ -352,8 +401,10 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
         }
       }
 
-      final tagRes = await db.from('verse_tags').select('tag_id, lang, tags(name, lang)').eq('verse_id', verseId);
+      final tagRes = await tagF;
       final isBookmarked = await BookmarksManager.isBookmarked(verseKey);
+      await localDb.saveSurahs([surahRes]);
+      await localDb.saveVerses([verseRes], widget.surahId);
 
       final String sName = surahRes['name_en'] as String? ?? '';
       await BookmarksManager.saveLastRead(
@@ -1526,6 +1577,21 @@ class _AyahDetailScreenState extends ConsumerState<AyahDetailScreen>
   Widget _buildNuzulTab(bool isEn) {
     final currentSource = _nuzulSlots[_nuzulIdx].sourceId;
     final text = _getText(_nuzulTexts, currentSource, isEn ? 'Asbabun Nuzul context not recorded.' : 'Riwayat Asbabun Nuzul tidak tercatat.');
+    // The five new sources (ar.wahidi, ar.lubab, ar.muharrar,
+    // ar.sahih-asbab, en.wahidi.v3) live in the public R2 tree, not in
+    // Supabase. Fetch the surah lazily the first time the source is shown.
+    if (!_nuzulTexts.containsKey(currentSource) || (_nuzulTexts[currentSource] ?? '').isEmpty) {
+      final verseKey = _verse?['verse_key'] as String? ?? '';
+      if (verseKey.isNotEmpty && !_nuzulPending.contains('$currentSource|$verseKey')) {
+        _nuzulPending.add('$currentSource|$verseKey');
+        unawaited(CdnTranslationService.instance.getVerse(currentSource, verseKey).then((t) {
+          if (!mounted) return;
+          if (t != null && t.isNotEmpty) {
+            setState(() => _nuzulTexts[currentSource] = t);
+          }
+        }).catchError((_) {}));
+      }
+    }
     return _buildToggleTab(
       title: isEn ? 'Asbabun Nuzul' : 'Asbabun Nuzul',
       icon: Icons.history,

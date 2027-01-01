@@ -143,6 +143,11 @@ class QuranSources {
   static const Map<String, QuranSource> asbabunNuzul = {
     'id.kemenag_nuzul': QuranSource(id: 'id.kemenag_nuzul', name: 'Asbabun Nuzul Kemenag RI (ID)', language: 'ID'),
     'en.wahidi': QuranSource(id: 'en.wahidi', name: 'Asbab Al-Nuzul by Al-Wahidi (EN)', language: 'EN'),
+    'en.wahidi.v3': QuranSource(id: 'en.wahidi.v3', name: 'Asbab Al-Nuzul by Al-Wahidi v3 (EN)', language: 'EN'),
+    'ar.wahidi': QuranSource(id: 'ar.wahidi', name: 'Asbab Al-Nuzul by Al-Wahidi (AR)', language: 'AR'),
+    'ar.lubab': QuranSource(id: 'ar.lubab', name: 'Lubab al-Nuqul by Al-Suyuti (AR)', language: 'AR'),
+    'ar.muharrar': QuranSource(id: 'ar.muharrar', name: 'Al-Muharrar fi Asbab Nuzul (AR)', language: 'AR'),
+    'ar.sahih-asbab': QuranSource(id: 'ar.sahih-asbab', name: 'Sahih Asbab al-Nuzul (AR)', language: 'AR'),
   };
 
   static const Map<String, String> reciters = {

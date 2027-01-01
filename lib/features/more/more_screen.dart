@@ -835,7 +835,7 @@ class MoreScreen extends ConsumerWidget {
           FutureBuilder<PackageInfo>(
             future: PackageInfo.fromPlatform(),
             builder: (context, snapshot) {
-              final version = snapshot.hasData ? snapshot.data!.version : '3.0.0-beta';
+              final version = snapshot.hasData ? snapshot.data!.version : '3.4.0-beta';
               final buildNum = snapshot.hasData ? snapshot.data!.buildNumber : '9';
               final packageName = snapshot.hasData ? snapshot.data!.packageName : 'id.tafseer.app';
               return Container(

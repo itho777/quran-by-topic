@@ -852,6 +852,36 @@
       "name": "Asbab Al-Nuzul by Al-Wahidi (EN)",
       "file": "data/asbabun_nuzul/en.wahidi.json",
       "lang": "en"
+    },
+    {
+      "id": "ar.wahidi",
+      "name": "Asbab al-Nuzul by al-Wahidi (AR)",
+      "file": "data/asbabun_nuzul/ar.wahidi.json",
+      "lang": "ar"
+    },
+    {
+      "id": "ar.lubab",
+      "name": "Lubab al-Nuqul by al-Suyuti (AR)",
+      "file": "data/asbabun_nuzul/ar.lubab.json",
+      "lang": "ar"
+    },
+    {
+      "id": "ar.muharrar",
+      "name": "Al-Muharrar fi Asbab al-Nuzul (AR)",
+      "file": "data/asbabun_nuzul/ar.muharrar.json",
+      "lang": "ar"
+    },
+    {
+      "id": "ar.sahih-asbab",
+      "name": "Sahih Asbab al-Nuzul (AR)",
+      "file": "data/asbabun_nuzul/ar.sahih-asbab.json",
+      "lang": "ar"
+    },
+    {
+      "id": "en.wahidi.v3",
+      "name": "Asbab Al-Nuzul by Al-Wahidi v3 (EN)",
+      "file": "data/asbabun_nuzul/en.wahidi.v3.json",
+      "lang": "en"
     }
   ],
   "tags": [

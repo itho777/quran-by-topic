@@ -1524,6 +1524,24 @@ function wrapLayerText(text) {
           <button class="verse-layer-more" style="display:none">${moreLabel}</button>`;
 }
 
+// Asbabun nuzul layer. Asbab is sparse by design: a source that reports no
+// occasion for an ayah says so explicitly rather than hiding the panel.
+// Source is labelled per ayah (name in the header line).
+function nuzulLayerHtml(nInfo, text, verseKey, data) {
+  const emptyNote = state.uiLang === 'id'
+    ? 'Tidak ada riwayat asbabun nuzul dari sumber ini untuk ayat ini.'
+    : 'No occasion of revelation recorded by this source for this ayah.';
+  const body = text
+    ? wrapLayerText(text)
+    : `<div class="verse-layer-text is-empty">${emptyNote}</div>`;
+  return `
+            <div class="verse-layer nuzul${text ? '' : ' is-empty'}">
+              <span class="verse-layer-label nuzul">${nInfo.name}</span>
+              ${body}
+            </div>
+          `;
+}
+
 // --- Shared text highlight & query match helpers ---
 // Curated map of common Quranic/Islamic transliteration root & variant mappings
 const KNOWN_RELATED_MAP = {
@@ -2266,14 +2284,7 @@ function createVerseCard(verseKey, isDetailMode = false, highlightQuery = '') {
       if (nInfo) {
         const data = db.cache.get(nInfo.file);
         const text = data ? data[verseKey] : '';
-        if (text) {
-          bodyHtml += `
-            <div class="verse-layer nuzul">
-              <span class="verse-layer-label nuzul">${nInfo.name}</span>
-              ${wrapLayerText(text)}
-            </div>
-          `;
-        }
+        bodyHtml += nuzulLayerHtml(nInfo, text, verseKey, data);
       }
     }
 
@@ -2283,14 +2294,7 @@ function createVerseCard(verseKey, isDetailMode = false, highlightQuery = '') {
       if (nInfo) {
         const data = db.cache.get(nInfo.file);
         const text = data ? data[verseKey] : '';
-        if (text) {
-          bodyHtml += `
-            <div class="verse-layer nuzul">
-              <span class="verse-layer-label nuzul">${nInfo.name}</span>
-              ${wrapLayerText(text)}
-            </div>
-          `;
-        }
+        bodyHtml += nuzulLayerHtml(nInfo, text, verseKey, data);
       }
     }
 

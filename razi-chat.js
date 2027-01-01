@@ -224,16 +224,31 @@
     // They are parked on placeholders so the bare-URL pass cannot re-wrap them.
     var links = [];
     safe = safe.replace(/\[([^\]\n]{1,90})\]\((https?:\/\/[^\s)]+)\)/g, function (_m, label, url) {
-      links.push('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>');
+      links.push(anchor(url, label));
       return '\u0000L' + (links.length - 1) + '\u0000';
     });
     safe = safe.replace(/(https?:\/\/[^\s<]+)/g, function (url) {
-      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
+      return anchor(url, url);
     });
     safe = safe.replace(/\u0000L(\d+)\u0000/g, function (_m, i) {
       return links[+i] || '';
     });
     return safe;
+  }
+
+  // Citations to our own sites open in this tab: a new tab re-downloads the
+  // whole app and re-opens the panel, which is exactly what the reader did not
+  // ask for. Foreign URLs keep target=_blank so they never trap the tab.
+  function anchor(url, label) {
+    var ours = false;
+    try {
+      var h = new URL(url, location.href).hostname.toLowerCase();
+      ours = /(^|\.)(tafseer\.id|hadeeth\.id)$/.test(h);
+    } catch (e) {}
+    if (ours) {
+      return '<a href="' + url + '">' + label + '</a>';
+    }
+    return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
   }
 
   function newSessionId() {

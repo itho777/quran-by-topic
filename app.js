@@ -2635,15 +2635,17 @@ async function triggerRouting() {
       state.currentSuraId = suraId;
       state.currentAyahNum = targetVerse || null;
 
-      // Highlight corresponding tab (only if not in split mode, to avoid collapsing mushaf)
-      if (!state.mushafSplitMode) {
+      // Highlight corresponding tab (only if not in split mode, to avoid collapsing mushaf).
+      // Ayah deep links skip the tab click: the tab handler can rewrite the hash.
+      if (!state.mushafSplitMode && !targetVerse) {
         const tabSura = document.getElementById('tab-sura-list');
         if (tabSura) tabSura.click();
       }
 
       // First display of surah page and ayah page logic:
-      // Open the display settings sidebar and set all options activated (if not done yet in this session)
-      if (!sessionStorage.getItem('tafsir_first_display_done')) {
+      // Open the display settings sidebar and set all options activated (if not done yet in this session).
+      // Never on an ayah deep link — the overlay would cover the ayah the link asked for.
+      if (!targetVerse && !sessionStorage.getItem('tafsir_first_display_done')) {
         sessionStorage.setItem('tafsir_first_display_done', '1');
         
         // Open panel
@@ -2664,6 +2666,25 @@ async function triggerRouting() {
         }
         
         saveSettings();
+      }
+
+      // Ayah deep link: switch to the ayah view and paint a skeleton NOW, before
+      // any dataset fetch, so the first click never shows a stuck sura index.
+      if (targetVerse && !state.mushafSplitMode) {
+        document.body.classList.remove('split-mushaf-mode');
+        switchView('ayah');
+        const splitCloseBtn = document.getElementById('ayah-detail-close-btn');
+        if (splitCloseBtn) splitCloseBtn.style.display = 'none';
+        updateBreadcrumbs('ayah', { sura, verse: targetVerse });
+        const hc = document.getElementById('ayah-detail-header');
+        const nm = state.uiLang === 'id' ? sura.name_id : sura.name_en;
+        if (hc) hc.innerHTML = `
+          <div class="ayah-detail-header-sura">${nm}</div>
+          <h2 class="ayah-detail-header-title">Ayah ${targetVerse}</h2>
+          <div class="ayah-detail-header-meta">${state.uiLang === 'id' && sura.meaning_id ? sura.meaning_id : sura.meaning} • ${localizeType(sura.type)}</div>
+        `;
+        const dc = document.getElementById('ayah-detail-content');
+        if (dc) dc.innerHTML = `<div class="ayah-skeleton" aria-busy="true"><div class="sk-line sk-ar"></div><div class="sk-line"></div><div class="sk-line"></div></div>`;
       }
 
       await ensureActiveDatasets();
@@ -2727,10 +2748,24 @@ async function triggerRouting() {
           <div class="ayah-detail-header-meta">${state.uiLang === 'id' && sura.meaning_id ? sura.meaning_id : sura.meaning} • ${localizeType(sura.type)}</div>
         `;
 
-        // Render single card in detail mode
+        // Render single card in detail mode. If a dataset failed to load the card
+        // would render blank layers — show an honest error with a retry instead.
         const detailContent = document.getElementById('ayah-detail-content');
         detailContent.innerHTML = '';
-        const card = createVerseCard(`${suraId}:${targetVerse}`, true);
+        let card;
+        try {
+          card = createVerseCard(`${suraId}:${targetVerse}`, true);
+        } catch (err) {
+          console.error('[Routing] ayah render failed:', err);
+          const isId = state.uiLang === 'id';
+          detailContent.innerHTML = `<div class="ayah-error" role="alert">
+            <p>${isId ? 'Gagal memuat ayat ini.' : 'Failed to load this ayah.'}</p>
+            <button type="button" class="ayah-retry-btn">${isId ? 'Coba lagi' : 'Retry'}</button>
+          </div>`;
+          const rb = detailContent.querySelector('.ayah-retry-btn');
+          if (rb) rb.onclick = () => triggerRouting();
+          return;
+        }
         detailContent.appendChild(card);
 
         // Post-process "Show more" buttons for this detail card
@@ -5664,7 +5699,7 @@ function registerServiceWorker() {
     // belt to its braces, so it must compare against the SAME current name —
     // it used to hardcode an old one and deleted the live cache on every load.
     if (window.caches) {
-      const currentShell = (window.__TAFSEER_SHELL_CACHE__ || 'tafseer-pwa-v76');
+      const currentShell = (window.__TAFSEER_SHELL_CACHE__ || 'tafseer-pwa-v77');
       caches.keys().then(keys => keys.forEach(k => {
         if (k.indexOf('tafseer-pwa-') === 0 && k !== currentShell) {
           caches.delete(k).then(ok => console.log('[Service Worker] Dropped stale shell', k, ok));

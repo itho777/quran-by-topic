@@ -236,18 +236,10 @@
     return safe;
   }
 
-  // Citations to our own sites open in this tab: a new tab re-downloads the
-  // whole app and re-opens the panel, which is exactly what the reader did not
-  // ask for. Foreign URLs keep target=_blank so they never trap the tab.
+  // Every citation opens in a new tab: the Razi answer stays intact and the
+  // reader can open several verses side by side. The destination page is
+  // fixed to render the ayah on cold load (hash route, no overlay, skeleton).
   function anchor(url, label) {
-    var ours = false;
-    try {
-      var h = new URL(url, location.href).hostname.toLowerCase();
-      ours = /(^|\.)(tafseer\.id|hadeeth\.id)$/.test(h);
-    } catch (e) {}
-    if (ours) {
-      return '<a href="' + url + '">' + label + '</a>';
-    }
     return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
   }
 
@@ -599,8 +591,15 @@
   });
 
   // Re-open when the reader left it open last visit, but never steal focus.
+  // Never over an ayah/topic deep link: a citation opened this tab and the
+  // panel would cover the verse the reader clicked for.
+  function isDeepLink() {
+    try {
+      return /^#(sura\/\d+\/verse\/|topic\/)/.test(location.hash || '');
+    } catch (e) { return false; }
+  }
   try {
-    if (localStorage.getItem(CONFIG.openKey) === '1') {
+    if (localStorage.getItem(CONFIG.openKey) === '1' && !isDeepLink()) {
       applyLang(siteLang());
       seed();
       panel.hidden = false;

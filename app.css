@@ -2847,3 +2847,36 @@ body.has-player {
   font-size: 0.8rem;
   line-height: 1.4;
 }
+
+/* Ayah deep-link loading skeleton + honest error */
+.ayah-skeleton {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ayah-skeleton .sk-line {
+  height: 16px;
+  border-radius: 6px;
+  background: var(--border, rgba(148, 163, 184, .25));
+  animation: ayah-sk-pulse 1.2s ease-in-out infinite;
+}
+.ayah-skeleton .sk-line.sk-ar { height: 44px; width: 85%; margin: 0 auto; }
+.ayah-skeleton .sk-line:nth-child(3) { width: 70%; }
+.ayah-skeleton .sk-line:nth-child(4) { width: 55%; }
+@keyframes ayah-sk-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.ayah-error {
+  padding: 32px 24px;
+  text-align: center;
+  color: var(--text-secondary, #94a3b8);
+}
+.ayah-retry-btn {
+  margin-top: 12px;
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(148, 163, 184, .35));
+  background: transparent;
+  color: var(--text-primary, inherit);
+  cursor: pointer;
+  font-size: 0.9rem;
+}

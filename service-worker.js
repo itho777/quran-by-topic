@@ -16,7 +16,7 @@
  * Bump CACHE_NAME on every shell change: activate() drops older caches,
  * and the HTML is no longer pinned by the cache anyway.
  */
-const CACHE_NAME = 'tafseer-pwa-v77';
+const CACHE_NAME = 'tafseer-pwa-v78';
 const ASSETS = [
   './',
   './index.html',
@@ -66,6 +66,10 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // The Flutter web build at /app/ has its own worker and its own asset
+  // hashes; the SPA shell must not intercept or cache any of it.
+  if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return;
 
   // Never let the chat endpoint or the worker script be served from cache.
   if (url.pathname.endsWith('/service-worker.js')) return;

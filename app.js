@@ -5699,7 +5699,7 @@ function registerServiceWorker() {
     // belt to its braces, so it must compare against the SAME current name —
     // it used to hardcode an old one and deleted the live cache on every load.
     if (window.caches) {
-      const currentShell = (window.__TAFSEER_SHELL_CACHE__ || 'tafseer-pwa-v77');
+      const currentShell = (window.__TAFSEER_SHELL_CACHE__ || 'tafseer-pwa-v78');
       caches.keys().then(keys => keys.forEach(k => {
         if (k.indexOf('tafseer-pwa-') === 0 && k !== currentShell) {
           caches.delete(k).then(ok => console.log('[Service Worker] Dropped stale shell', k, ok));
